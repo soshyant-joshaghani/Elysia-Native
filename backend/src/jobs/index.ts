@@ -1,10 +1,18 @@
 // Redis list job protocol (CONTRACT.md, "Jobs"). No queue library.
 //
-//   queue    list `foxg:jobs`
-//   enqueue  LPUSH {"id","task","args","enqueued_at"}
-//   worker   BRPOP foxg:jobs 5, run the task by name, retry a failure up to 3 times with "attempt": n
+//   enqueue  LPUSH foxg:jobs {"id","task","args","enqueued_at"}
+//   claim    BLMOVE foxg:jobs foxg:jobs:working RIGHT LEFT 5
+//
+// A job leaves the working list only once it is done, re-queued for another try, or written to the
+// dead list, so a worker that dies loses nothing. It can run twice: every task must be safe to repeat.
 
+/** Jobs waiting for a worker. */
 export const QUEUE_KEY = 'foxg:jobs';
+/** Jobs a worker has claimed and not yet accounted for. */
+export const WORKING_KEY = 'foxg:jobs:working';
+/** Jobs that were given up on. */
+export const DEAD_KEY = 'foxg:jobs:dead';
+/** A failed task is tried again at most this many times. */
 export const MAX_RETRIES = 3;
 
 export type Job = {
@@ -12,7 +20,11 @@ export type Job = {
 	task: string;
 	args: Record<string, unknown>;
 	enqueued_at: string;
+	/** How many times it has failed. */
 	attempt?: number;
+	/** Set on a retry: do not run before this (ISO-8601 UTC). */
+	not_before?: string;
+	last_error?: string;
 };
 
 export function newJob(task: string, args: Record<string, unknown>): Job {

@@ -30,6 +30,24 @@ describe('system utils', () => {
 	});
 
 
+	test('outside local the docs are off, unless EXPOSE_API_DOCS=true', async () => {
+		const paths = ['/docs', '/sdoc', '/api/v1/openapi.json'];
+		const hidden = await createTestApp({ ENVIRONMENT: 'production' });
+		for (const path of paths) {
+			const reply = await hidden.app.handle(new Request(`http://localhost${path}`));
+			expect(reply.status).toBe(404);
+			expect(await reply.json()).toEqual({ detail: 'Not Found' });
+		}
+		expect((await hidden.call('GET', '/utils/health-check')).status).toBe(200);
+
+		const exposed = await createTestApp({ ENVIRONMENT: 'production', EXPOSE_API_DOCS: 'true' });
+		for (const path of paths) {
+			expect((await exposed.app.handle(new Request(`http://localhost${path}`))).status).toBe(200);
+		}
+		expect((await exposed.call('GET', '/openapi.json')).json.paths['/api/v1/base/login/access-token']).toBeDefined();
+		// Two more in-memory databases: slower than the 5s default.
+	}, 60_000);
+
 	test('CORS allows the configured origins', async () => {
 		const reply = await t.app.handle(
 			new Request('http://localhost/api/v1/utils/health-check', { headers: { origin: 'http://localhost:5000' } })

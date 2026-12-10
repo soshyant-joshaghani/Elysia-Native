@@ -4,6 +4,11 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import { loadConfig, loadEnv, parseEnvFile, validateConfig } from '../../../backend/src/app/config';
 
+const REAL = {
+	SECRET_KEY: 'a-real-secret-of-at-least-32-characters',
+	FIRST_SUPERUSER_PASSWORD: 'a-real-password'
+};
+
 describe('config', () => {
 	test('defaults match the contract', () => {
 		const c = loadConfig({});
@@ -12,8 +17,27 @@ describe('config', () => {
 		expect(c.appHost).toBe('0.0.0.0');
 		expect(c.accessTokenExpireMinutes).toBe(11520);
 		expect(c.frontendHost).toBe('http://dashboard.localhost');
-		expect(c.environment).toBe('local');
 		expect(c.redisUrl).toBe('redis://localhost:6379/0');
+		expect(c.postgresMaxPoolSize).toBe(20);
+		expect(c.postgresCommandTimeout).toBe(60);
+	});
+
+	test('an unset ENVIRONMENT is production, which refuses the defaults', () => {
+		expect(loadConfig({}).environment).toBe('production');
+		expect(() => validateConfig(loadConfig({}))).toThrow(/SECRET_KEY/);
+	});
+
+	test('the pool size and the statement timeout can be set (0 for none)', () => {
+		const c = loadConfig({ POSTGRES_MAX_POOL_SIZE: '5', POSTGRES_COMMAND_TIMEOUT: '0' });
+		expect(c.postgresMaxPoolSize).toBe(5);
+		expect(c.postgresCommandTimeout).toBe(0);
+	});
+
+	test('the API docs are served in local, elsewhere only with EXPOSE_API_DOCS=true', () => {
+		expect(loadConfig({ ENVIRONMENT: 'local' }).apiDocs).toBe(true);
+		expect(loadConfig({}).apiDocs).toBe(false);
+		expect(loadConfig({ ENVIRONMENT: 'staging', EXPOSE_API_DOCS: 'false' }).apiDocs).toBe(false);
+		expect(loadConfig({ EXPOSE_API_DOCS: 'true' }).apiDocs).toBe(true);
 	});
 
 	test('cors origins are BACKEND_CORS_ORIGINS plus FRONTEND_HOST', () => {
@@ -37,11 +61,26 @@ describe('config', () => {
 		expect(c.redisUrl).toBe('redis://:r%2Fs@cache:6380/2');
 	});
 
-	test('placeholder secrets are refused outside local', () => {
-		expect(() => validateConfig(loadConfig({ ENVIRONMENT: 'production', FIRST_SUPERUSER_PASSWORD: 'x' }))).toThrow(/SECRET_KEY/);
-		expect(() => validateConfig(loadConfig({ ENVIRONMENT: 'staging', SECRET_KEY: 'x' }))).toThrow(/FIRST_SUPERUSER_PASSWORD/);
-		expect(() => validateConfig(loadConfig({ ENVIRONMENT: 'production', SECRET_KEY: 'x', FIRST_SUPERUSER_PASSWORD: 'y' }))).not.toThrow();
-		expect(() => validateConfig(loadConfig({}))).not.toThrow();
+	test.each(['changethis', 'change-me', 'local-dev-only-replace-with-secrets-token-urlsafe-32', 'x'.repeat(31)])(
+		'SECRET_KEY %s is refused outside local',
+		(SECRET_KEY) => {
+			for (const ENVIRONMENT of ['staging', 'production']) {
+				expect(() => validateConfig(loadConfig({ ...REAL, ENVIRONMENT, SECRET_KEY }))).toThrow(/SECRET_KEY/);
+			}
+			expect(() => validateConfig(loadConfig({ ENVIRONMENT: 'local', SECRET_KEY }))).not.toThrow();
+		}
+	);
+
+	test.each(['changethis', 'change-me', 'Admin@1234'])(
+		'the superuser password %s is refused outside local',
+		(FIRST_SUPERUSER_PASSWORD) => {
+			expect(() => validateConfig(loadConfig({ ...REAL, FIRST_SUPERUSER_PASSWORD }))).toThrow(/FIRST_SUPERUSER_PASSWORD/);
+			expect(() => validateConfig(loadConfig({ ENVIRONMENT: 'local', FIRST_SUPERUSER_PASSWORD }))).not.toThrow();
+		}
+	);
+
+	test('real secrets are accepted; an unknown ENVIRONMENT is not', () => {
+		expect(() => validateConfig(loadConfig(REAL))).not.toThrow();
 		expect(() => loadConfig({ ENVIRONMENT: 'nope' })).toThrow();
 	});
 

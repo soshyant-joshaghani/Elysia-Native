@@ -5,7 +5,7 @@ import type { Cache } from '../../../redis/client';
 import type { NotePatch, NoteRepository } from './repository';
 
 // Canonical read-cache example (CONTRACT.md, "Cache"): list and get read through Redis,
-// writes invalidate the owner's keys. Redis down means Postgres only.
+// writes delete or overwrite the keys they make stale. Redis down means Postgres only.
 const PREFIX = 'sample:notes:v1:';
 const TTL_LIST = 120;
 const TTL_NOTE = 300;
@@ -37,10 +37,6 @@ export type NotesService = ReturnType<typeof createNotesService>;
 
 export function createNotesService(deps: { notes: NoteRepository; cache: Cache }) {
 	const { notes, cache } = deps;
-
-	async function invalidateOwner(owner: string) {
-		await cache.delPrefix(listKey(owner));
-	}
 
 	/** Load from Postgres (never the cache) and check ownership. */
 	async function owned(actor: UserRow, id: string) {
@@ -75,7 +71,7 @@ export function createNotesService(deps: { notes: NoteRepository; cache: Cache }
 				updatedAt: now
 			});
 			const pub = toPublicNote(created);
-			await invalidateOwner(actor.id);
+			await cache.del(listKey(actor.id));
 			await cache.set(noteKey(actor.id, pub.id), JSON.stringify(pub), TTL_NOTE);
 			return pub;
 		},
@@ -102,7 +98,7 @@ export function createNotesService(deps: { notes: NoteRepository; cache: Cache }
 			const updated = Object.keys(patch).length > 0 ? await notes.update(note.id, patch) : note;
 			if (!updated) throw new HttpError(404, 'Note not found');
 			const pub = toPublicNote(updated);
-			await invalidateOwner(actor.id);
+			await cache.del(listKey(actor.id));
 			await cache.set(noteKey(actor.id, id), JSON.stringify(pub), TTL_NOTE);
 			return pub;
 		},
@@ -110,8 +106,7 @@ export function createNotesService(deps: { notes: NoteRepository; cache: Cache }
 		async remove(actor: UserRow, id: string) {
 			const note = await owned(actor, id);
 			await notes.remove(note.id);
-			await cache.del(noteKey(actor.id, id));
-			await invalidateOwner(actor.id);
+			await cache.del(noteKey(actor.id, id), listKey(actor.id));
 		}
 	};
 }

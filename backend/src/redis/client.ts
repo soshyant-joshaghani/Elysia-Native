@@ -41,8 +41,8 @@ export function createRedisHandle(config: Pick<AppConfig, 'redisHost' | 'redisPo
 export type Cache = {
 	get(key: string): Promise<string | null>;
 	set(key: string, value: string, ttlSeconds: number): Promise<void>;
+	/** Keys are deleted by name: a prefix delete would scan the whole of Redis. */
 	del(...keys: string[]): Promise<void>;
-	delPrefix(prefix: string): Promise<void>;
 };
 
 export function createRedisCache(handle: RedisHandle): Cache {
@@ -68,19 +68,6 @@ export function createRedisCache(handle: RedisHandle): Cache {
 			} catch {
 				/* cache is optional */
 			}
-		},
-		async delPrefix(prefix) {
-			try {
-				const redis = handle.client();
-				let cursor = '0';
-				do {
-					const [next, keys] = await redis.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', 200);
-					cursor = next;
-					if (keys.length > 0) await redis.del(...keys);
-				} while (cursor !== '0');
-			} catch {
-				/* cache is optional */
-			}
 		}
 	};
 }
@@ -99,11 +86,6 @@ export function memoryCache(): Cache & { keys(): string[] } {
 		},
 		async del(...keys) {
 			for (const key of keys) values.delete(key);
-		},
-		async delPrefix(prefix) {
-			for (const key of [...values.keys()]) {
-				if (key.startsWith(prefix)) values.delete(key);
-			}
 		}
 	};
 }

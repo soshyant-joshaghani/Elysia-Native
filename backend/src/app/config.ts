@@ -9,6 +9,8 @@ export type AppConfig = {
 	accessTokenExpireMinutes: number;
 	frontendHost: string;
 	environment: Environment;
+	/** `/docs`, `/sdoc` and the OpenAPI document: always in `local`, elsewhere only with EXPOSE_API_DOCS=true. */
+	apiDocs: boolean;
 	/** BACKEND_CORS_ORIGINS plus FRONTEND_HOST. */
 	corsOrigins: string[];
 	projectName: string;
@@ -18,6 +20,9 @@ export type AppConfig = {
 	postgresPassword: string;
 	postgresDb: string;
 	databaseUrl: string;
+	postgresMaxPoolSize: number;
+	/** Seconds before PostgreSQL cancels a statement. `0` means never. */
+	postgresCommandTimeout: number;
 	redisHost: string;
 	redisPort: number;
 	redisDb: number;
@@ -31,6 +36,11 @@ export type AppConfig = {
 };
 
 type Env = Record<string, string | undefined>;
+
+/** Secrets that ship in this repository, so everyone who has read it knows them. */
+const PLACEHOLDER_SECRETS = ['changethis', 'change-me', 'local-dev-only-replace-with-secrets-token-urlsafe-32'];
+const PLACEHOLDER_PASSWORDS = ['changethis', 'change-me', 'Admin@1234'];
+const SECRET_KEY_MIN_LENGTH = 32;
 
 /** Parse `KEY=VALUE` lines (comments, `export`, simple quotes). */
 export function parseEnvFile(content: string): Record<string, string> {
@@ -85,6 +95,10 @@ function num(env: Env, key: string, fallback: number) {
 	return parsed;
 }
 
+function flag(env: Env, key: string) {
+	return ['1', 'true', 'yes'].includes(text(env, key, '').trim().toLowerCase());
+}
+
 function parseCors(raw: string): string[] {
 	const trimmed = raw.trim();
 	let items: string[];
@@ -102,7 +116,8 @@ function parseCors(raw: string): string[] {
 }
 
 export function loadConfig(env: Env = loadEnv()): AppConfig {
-	const environment = text(env, 'ENVIRONMENT', 'local');
+	// Unset means production: a server that forgot to say where it runs gets the strict rules.
+	const environment = text(env, 'ENVIRONMENT', 'production');
 	if (environment !== 'local' && environment !== 'staging' && environment !== 'production') {
 		throw new Error(`invalid value for ENVIRONMENT: ${environment}`);
 	}
@@ -130,6 +145,7 @@ export function loadConfig(env: Env = loadEnv()): AppConfig {
 		accessTokenExpireMinutes: num(env, 'ACCESS_TOKEN_EXPIRE_MINUTES', 60 * 24 * 8),
 		frontendHost,
 		environment,
+		apiDocs: environment === 'local' || flag(env, 'EXPOSE_API_DOCS'),
 		corsOrigins,
 		projectName: text(env, 'PROJECT_NAME', 'elysia-native'),
 		postgresServer,
@@ -138,6 +154,8 @@ export function loadConfig(env: Env = loadEnv()): AppConfig {
 		postgresPassword,
 		postgresDb,
 		databaseUrl: `postgresql://${auth}${postgresServer}:${postgresPort}/${postgresDb}`,
+		postgresMaxPoolSize: num(env, 'POSTGRES_MAX_POOL_SIZE', 20),
+		postgresCommandTimeout: num(env, 'POSTGRES_COMMAND_TIMEOUT', 60),
 		redisHost,
 		redisPort,
 		redisDb,
@@ -155,11 +173,15 @@ export function isLocal(config: AppConfig) {
 	return config.environment === 'local';
 }
 
-/** Outside `local`, refuse the placeholder secrets. */
+/** Outside `local`, refuse a secret that is public (it ships in this repository) or guessable. */
 export function validateConfig(config: AppConfig) {
 	if (isLocal(config)) return;
-	if (config.secretKey === 'changethis') throw new Error('SECRET_KEY must be set in production');
-	if (config.firstSuperuserPassword === 'changethis') {
-		throw new Error('FIRST_SUPERUSER_PASSWORD must be set in production');
+	if (PLACEHOLDER_SECRETS.includes(config.secretKey) || config.secretKey.length < SECRET_KEY_MIN_LENGTH) {
+		throw new Error(
+			`SECRET_KEY must be your own random value of at least ${SECRET_KEY_MIN_LENGTH} characters when ENVIRONMENT is ${config.environment}`
+		);
+	}
+	if (PLACEHOLDER_PASSWORDS.includes(config.firstSuperuserPassword)) {
+		throw new Error(`FIRST_SUPERUSER_PASSWORD must be changed from the example when ENVIRONMENT is ${config.environment}`);
 	}
 }

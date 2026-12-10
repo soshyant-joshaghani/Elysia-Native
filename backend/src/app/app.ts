@@ -40,6 +40,14 @@ const SWAGGER_PAGE = (title: string, specUrl: string) => `<!doctype html>
 </body>
 </html>`;
 
+/** Swagger UI at `/docs`. Scalar at `/sdoc` and the OpenAPI document come from the openapi plugin. */
+const swaggerUi = (title: string, specUrl: string) =>
+	new Elysia().get(
+		'/docs',
+		() => new Response(SWAGGER_PAGE(title, specUrl), { headers: { 'content-type': 'text/html; charset=utf-8' } }),
+		{ detail: { hide: true } }
+	);
+
 function validationDetail(error: { all?: { path?: string; message?: string }[]; message: string }) {
 	const items = (error.all ?? [])
 		.filter((item) => item.message)
@@ -52,7 +60,7 @@ function validationDetail(error: { all?: { path?: string; message?: string }[]; 
 
 export function createApp(deps: AppDeps = {}) {
 	const config = deps.config ?? loadConfig();
-	const db = deps.db ?? createDatabase(config.databaseUrl);
+	const db = deps.db ?? createDatabase(config);
 	const redis = createRedisHandle(config);
 	const cache = deps.cache ?? createRedisCache(redis);
 	const jobs = deps.jobs ?? createRedisJobQueue(redis);
@@ -96,6 +104,7 @@ export function createApp(deps: AppDeps = {}) {
 		.use(cors({ origin: config.corsOrigins, credentials: true, methods: '*', allowedHeaders: '*' }))
 		.use(
 			openapi({
+				enabled: config.apiDocs,
 				path: '/sdoc',
 				provider: 'scalar',
 				specPath,
@@ -113,14 +122,7 @@ export function createApp(deps: AppDeps = {}) {
 				scalar: { theme: 'elysiajs', persistAuth: true }
 			})
 		)
-		.get(
-			'/docs',
-			() =>
-				new Response(SWAGGER_PAGE(config.projectName, specPath), {
-					headers: { 'content-type': 'text/html; charset=utf-8' }
-				}),
-			{ detail: { hide: true } }
-		)
+		.use(config.apiDocs ? swaggerUi(config.projectName, specPath) : new Elysia())
 		.group(config.apiV1Str, (api) =>
 			api
 				.use(utilsRoutes())

@@ -8,7 +8,6 @@ describe('cache soft-degradation', () => {
 		expect(await cache.get('k')).toBeNull();
 		await cache.set('k', 'v', 10);
 		await cache.del('k');
-		await cache.delPrefix('k');
 		handle.close();
 	});
 });

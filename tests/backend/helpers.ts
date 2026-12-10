@@ -1,13 +1,14 @@
 import { setDefaultTimeout } from 'bun:test';
-import { PGlite, drizzle, migrate } from '../../backend/test-support/deps';
+import { PGlite, drizzle } from '../../backend/test-support/deps';
 import { createApp } from '../../backend/src/app/app';
 import { loadConfig, type AppConfig } from '../../backend/src/app/config';
 import type { Database } from '../../backend/src/db/client';
 import * as schema from '../../backend/src/db/schema';
 import { seed } from '../../backend/src/db/seed';
 import { memoryJobs } from '../../backend/src/jobs';
-import { migrationsFolder } from '../../backend/src/db/migrate';
+import { applyMigrations, migrationsFolder } from '../../backend/src/db/migrate';
 import { memoryCache } from '../../backend/src/redis/client';
+import { migrationSession } from './pglite';
 
 // PGlite start-up and migrations are slower than the 5s default.
 setDefaultTimeout(60_000);
@@ -31,9 +32,8 @@ export function testConfig(overrides: Record<string, string> = {}): AppConfig {
 export async function createTestApp(overrides: Record<string, string> = {}) {
 	const config = testConfig(overrides);
 	const client = new PGlite();
-	const pg = drizzle(client, { schema });
-	await migrate(pg, { migrationsFolder: migrationsFolder() });
-	const db = pg as unknown as Database;
+	await applyMigrations(migrationSession(client), migrationsFolder(), true);
+	const db = drizzle(client, { schema }) as unknown as Database;
 	await seed(config, db);
 	const cache = memoryCache();
 	const jobs = memoryJobs();

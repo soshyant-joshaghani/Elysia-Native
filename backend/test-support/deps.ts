@@ -3,5 +3,4 @@
 // re-exports by relative path instead of the packages themselves.
 export { PGlite } from '@electric-sql/pglite';
 export { drizzle } from 'drizzle-orm/pglite';
-export { migrate } from 'drizzle-orm/pglite/migrator';
 export { decodeJwt, decodeProtectedHeader } from 'jose';

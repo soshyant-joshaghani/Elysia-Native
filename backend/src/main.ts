@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { createApp } from './app/app';
 import { loadConfig, validateConfig } from './app/config';
 import { createDatabase } from './db/client';
@@ -21,8 +22,10 @@ async function withRetry<T>(label: string, work: () => Promise<T>, attempts = 30
 	}
 }
 
-await withRetry('migrate', () => migrate(config.databaseUrl));
-const db = createDatabase(config.databaseUrl);
+const db = createDatabase(config);
+// Only the connection is retried: a migration that fails would fail the same way again.
+await withRetry('postgres', async () => await db.execute(sql`select 1`));
+await migrate(config);
 await seed(config, db);
 
 const app = createApp({ config, db });

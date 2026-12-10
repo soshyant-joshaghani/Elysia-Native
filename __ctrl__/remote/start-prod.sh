@@ -34,6 +34,10 @@ fi
 # Build first (sole builders), then up without --build so shared-tag
 # services (prestart/worker) do not race a registry pull.
 docker compose "${COMPOSE_ARGS[@]}" build backend frontend
+# Adminer runs only on demand (compose profile `admin`). `up` leaves a service whose profile is off
+# as it is, so one still running from an earlier deploy, published to the internet, is removed here.
+docker compose "${COMPOSE_ARGS[@]}" --profile admin rm --stop --force adminer >/dev/null 2>&1 || true
+
 docker compose "${COMPOSE_ARGS[@]}" up -d --pull never
 echo
 echo "elysia-native production stack started (includes Redis queue worker)."
@@ -43,4 +47,4 @@ if [[ -f compose.minio.yml && "${FAST_SVELTE_STORAGE:-bundled}" != "external" ]]
 elif [[ -f compose.minio.yml ]]; then
   echo "Object storage: external (FAST_SVELTE_STORAGE=external — no compose.minio.yml)."
 fi
-echo "Update DOMAIN in compose.yml / .env, ACME email in compose.traefik.yml, and DNS before going live."
+echo "DOMAIN and ACME_EMAIL come from .env; point DNS there. Database dumps land in ./backups."

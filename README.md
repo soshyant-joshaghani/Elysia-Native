@@ -37,6 +37,6 @@ Modules match Elysia-Svelte: `backend/src/modules/apps/sample`, `base`, and `sys
 | Direct API | http://localhost:8000/docs |
 | Superuser | `admin@example.com` / `Admin@1234` |
 
-Jobs use the contract's Redis list (`foxg:jobs`). Tests: `test backend` (PGlite, no services; `tests/backend/` mirrors the module paths), `test frontend` (`svelte-check` in `frontend/web`), `test contract` (see [tests/README.md](tests/README.md)). Environment names match Fast; copy `.env.example` to `.env`.
+Jobs use the contract's Redis list (`foxg:jobs`). Tests: `test backend` (PGlite, no services; `tests/backend/` mirrors the module paths), `test frontend` (`svelte-check` in `frontend/web`), `test contract` (see [tests/README.md](tests/README.md)). Environment names match Fast; copy `.env.example` to `.env`. It sets `ENVIRONMENT=local`: unset means production, which refuses the example secrets and hides the API docs ([deployment](docs/deployment.md)).
 
 Windows (`frontend/win`) and Android (`frontend/android`) are shells that mirror `frontend/client-routes.json`; they are not a WebView of the site.

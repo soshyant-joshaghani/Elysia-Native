@@ -134,7 +134,7 @@ elysia-native-ctrl.bat dev reset all
 
 | Action | Infra (compose.dev.yml) | Apps (host) |
 |--------|-------------------------|-------------|
-| `run` / `start` | `up -d` db, redis (full), proxy, adminer | Bun API :8000 (runs Drizzle migrations), Redis queue worker (full), installed web kit :5000 |
+| `run` / `start` | `up -d` db, redis (full), proxy, adminer | Bun API :8000 (runs the SQL migrations), Redis queue worker (full), installed web kit :5000 |
 | `stop` | `compose stop` — containers kept | kill host processes |
 | `down` | `compose down` — volumes kept | kill host processes |
 | `purge` | `compose down -v` — wipe data, stay down | kill host processes |
@@ -142,7 +142,7 @@ elysia-native-ctrl.bat dev reset all
 
 | Target | Notes |
 |--------|-------|
-| `infra` | Docker only. Drizzle migrations run when the API starts |
+| `infra` | Docker only. SQL migrations run when the API starts |
 | `apps` | host processes (needs infra already up) |
 | `all` | run: infra→apps · stop/down/purge/reset: apps→infra |
 
